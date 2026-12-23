@@ -1,8 +1,17 @@
 package com.turbotiktok.redmia3x
 
 import android.app.ActivityManager
+import android.app.AppOpsManager
+import android.app.usage.StorageStatsManager
+import android.app.usage.UsageStatsManager
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
+import android.os.Process
+import android.os.SystemClock
+import android.os.storage.StorageManager
+import android.provider.Settings
+import android.view.WindowManager
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.os.BatteryManager
@@ -11,6 +20,7 @@ import android.os.Bundle
 import android.os.StatFs
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -29,6 +39,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
@@ -37,6 +48,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
 import java.text.SimpleDateFormat
+import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 
@@ -96,10 +108,13 @@ private fun TurboApp() {
     var stats by remember { mutableStateOf(readStats(context)) }
     var notice by remember { mutableStateOf("Run Smart Check to get recommendations based on your phone's live readings.") }
     var diagnostic by remember { mutableStateOf<DiagnosticResult?>(null) }
+    val ramHistory = remember { mutableStateListOf<Int>() }
 
     LaunchedEffect(Unit) {
         while (true) {
             stats = readStats(context)
+            ramHistory.add(stats.usedRamPercent)
+            while (ramHistory.size > 30) ramHistory.removeAt(0)
             delay(2000)
         }
     }
@@ -129,6 +144,7 @@ private fun TurboApp() {
                         Text("DEVICE PROFILE", color = Muted, fontSize = 10.sp, letterSpacing = 2.sp)
                         Text("REDMI A3x", fontSize = 28.sp, fontWeight = FontWeight.ExtraBold, color = Color.White)
                         Text("3 GB RAM  •  Android ${Build.VERSION.RELEASE}  •  Gaming Neon", color = Muted, fontSize = 12.sp)
+                        Text(deviceExtraLine(context), color = Muted, fontSize = 11.sp)
                         LinearProgressIndicator(progress = { stats.usedRamPercent / 100f }, modifier = Modifier.fillMaxWidth().height(7.dp), color = if (stats.lowMemory) Red else Cyan, trackColor = Color(0xFF263447))
                         Text("Memory in use: ${stats.usedRamPercent}%  •  Available: ${stats.availableRam}", color = Muted, fontSize = 11.sp)
                     }
@@ -147,6 +163,22 @@ private fun TurboApp() {
                     MetricCard("TEMP", stats.temperature, "battery sensor", Icons.Default.Thermostat, Modifier.weight(1f))
                 }
                 MetricCard("NETWORK", stats.network, stats.networkDetail, Icons.Default.NetworkCheck, Modifier.fillMaxWidth())
+
+                Surface(color = Panel, shape = RoundedCornerShape(17.dp), modifier = Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text("RAM HISTORY (LAST MINUTE)", color = Muted, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+                        RamGraph(ramHistory)
+                        Text("Now ${stats.usedRamPercent}%  •  Peak ${ramHistory.maxOrNull() ?: stats.usedRamPercent}%", color = Muted, fontSize = 11.sp)
+                    }
+                }
+
+                TikTokCard(context, onNotice = { notice = it })
+
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    QuickButton("BATTERY", Modifier.weight(1f)) { openSettings(context, Settings.ACTION_BATTERY_SAVER_SETTINGS, onNotice = { notice = it }) }
+                    QuickButton("STORAGE", Modifier.weight(1f)) { openSettings(context, Settings.ACTION_INTERNAL_STORAGE_SETTINGS, onNotice = { notice = it }) }
+                    QuickButton("WI-FI", Modifier.weight(1f)) { openSettings(context, Settings.ACTION_WIFI_SETTINGS, onNotice = { notice = it }) }
+                }
 
                 Button(
                     onClick = {
@@ -199,7 +231,7 @@ private fun TurboApp() {
                         }
                     }
                 }
-                Text("Phase 2 • Live monitoring • No fake RAM boost", color = Muted, fontSize = 10.sp, modifier = Modifier.align(Alignment.CenterHorizontally))
+                Text("Phase 3 • TikTok check • No fake RAM boost", color = Muted, fontSize = 10.sp, modifier = Modifier.align(Alignment.CenterHorizontally))
             }
         }
     }
@@ -438,4 +470,164 @@ private fun launchTikTok(context: Context, onMissing: (String) -> Unit) {
     val intent = context.packageManager.getLaunchIntentForPackage("com.zhiliaoapp.musically")
         ?: context.packageManager.getLaunchIntentForPackage("com.ss.android.ugc.trill")
     if (intent != null) context.startActivity(intent) else onMissing("TikTok was not found. Install TikTok or open it manually.")
+}
+
+@Composable
+private fun RamGraph(history: List<Int>) {
+    Canvas(modifier = Modifier.fillMaxWidth().height(56.dp)) {
+        if (history.size < 2) return@Canvas
+        val stepX = size.width / (history.size - 1).coerceAtLeast(1)
+        for (i in 1 until history.size) {
+            val x1 = stepX * (i - 1)
+            val x2 = stepX * i
+            val y1 = size.height - (history[i - 1] / 100f) * size.height
+            val y2 = size.height - (history[i] / 100f) * size.height
+            drawLine(color = Cyan, start = Offset(x1, y1), end = Offset(x2, y2), strokeWidth = 3f)
+        }
+    }
+}
+
+@Composable
+private fun QuickButton(label: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    OutlinedButton(
+        onClick = onClick,
+        modifier = modifier.height(42.dp),
+        shape = RoundedCornerShape(12.dp),
+        border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF263447)),
+        colors = ButtonDefaults.outlinedButtonColors(containerColor = Panel, contentColor = Cyan)
+    ) {
+        Text(label, color = Cyan, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+    }
+}
+
+private data class TikTokInfo(
+    val installed: Boolean,
+    val version: String,
+    val usageAccess: Boolean,
+    val screenTimeToday: String,
+    val cacheSize: String,
+    val totalSize: String
+)
+
+@Composable
+private fun TikTokCard(context: Context, onNotice: (String) -> Unit) {
+    val info = remember { mutableStateOf(readTikTokInfo(context)) }
+    Surface(color = Panel, shape = RoundedCornerShape(17.dp), modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+            Row(horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
+                Text("TIKTOK CHECK", color = Cyan, fontWeight = FontWeight.Bold, fontSize = 11.sp)
+                Text(info.value.version, color = Muted, fontSize = 11.sp)
+            }
+            if (!info.value.installed) {
+                Text("TikTok is not installed on this phone.", color = Muted, fontSize = 12.sp)
+            } else if (!info.value.usageAccess) {
+                Text("Allow Usage Access to see TikTok screen time today and cache size. This stays on your phone.", color = Muted, fontSize = 12.sp)
+                Button(
+                    onClick = { openSettings(context, Settings.ACTION_USAGE_ACCESS_SETTINGS, onNotice) },
+                    modifier = Modifier.fillMaxWidth().height(44.dp),
+                    shape = RoundedCornerShape(12.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = Cyan, contentColor = Color(0xFF001016))
+                ) { Text("ALLOW USAGE ACCESS", fontWeight = FontWeight.Bold, fontSize = 12.sp) }
+            } else {
+                Text("Screen time today: ${info.value.screenTimeToday}", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                Text("Cache: ${info.value.cacheSize}  •  Total app size: ${info.value.totalSize}", color = Muted, fontSize = 12.sp)
+                Text("Clearing cache does not delete your account or drafts in most cases, but check drafts before clearing app data. This app cannot clear another app's cache without root, so the button opens TikTok settings for you.", color = Muted, fontSize = 11.sp)
+            }
+            if (info.value.installed) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    QuickButton("REFRESH", Modifier.weight(1f)) { info.value = readTikTokInfo(context) }
+                    QuickButton("TIKTOK SETTINGS", Modifier.weight(1f)) {
+                        val pkg = tikTokPackage(context)
+                        if (pkg != null) {
+                            try {
+                                context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$pkg")))
+                            } catch (e: Exception) {
+                                onNotice("Could not open TikTok settings. Open Settings > Apps > TikTok manually.")
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+private fun tikTokPackage(context: Context): String? {
+    val pm = context.packageManager
+    return when {
+        pm.getLaunchIntentForPackage("com.zhiliaoapp.musically") != null -> "com.zhiliaoapp.musically"
+        pm.getLaunchIntentForPackage("com.ss.android.ugc.trill") != null -> "com.ss.android.ugc.trill"
+        else -> null
+    }
+}
+
+private fun hasUsageAccess(context: Context): Boolean {
+    val appOps = context.getSystemService(Context.APP_OPS_SERVICE) as AppOpsManager
+    val mode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+        appOps.unsafeCheckOpNoThrow(AppOpsManager.OPSTR_GET_USAGE_STATS, Process.myUid(), context.packageName)
+    } else {
+        @Suppress("DEPRECATION")
+        appOps.checkOpNoThrow(AppOpsManager.OPSTR_GET_USAGE_STATS, Process.myUid(), context.packageName)
+    }
+    return mode == AppOpsManager.MODE_ALLOWED
+}
+
+private fun readTikTokInfo(context: Context): TikTokInfo {
+    val pkg = tikTokPackage(context)
+        ?: return TikTokInfo(false, "not installed", false, "N/A", "N/A", "N/A")
+    val version = try {
+        "v" + (context.packageManager.getPackageInfo(pkg, 0).versionName ?: "?")
+    } catch (e: Exception) {
+        "installed"
+    }
+    val access = hasUsageAccess(context)
+    if (!access) return TikTokInfo(true, version, false, "N/A", "N/A", "N/A")
+
+    var screenTime = "0 min"
+    try {
+        val usm = context.getSystemService(Context.USAGE_STATS_SERVICE) as UsageStatsManager
+        val cal = Calendar.getInstance().apply {
+            set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0)
+            set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
+        }
+        val statsList = usm.queryUsageStats(UsageStatsManager.INTERVAL_DAILY, cal.timeInMillis, System.currentTimeMillis())
+        val totalMs = statsList.filter { it.packageName == pkg }.sumOf { it.totalTimeInForeground }
+        val minutes = totalMs / 60000
+        screenTime = if (minutes >= 60) "${minutes / 60}h ${minutes % 60}m" else "$minutes min"
+    } catch (e: Exception) {
+        screenTime = "N/A"
+    }
+
+    var cache = "N/A"
+    var total = "N/A"
+    try {
+        val ssm = context.getSystemService(Context.STORAGE_STATS_SERVICE) as StorageStatsManager
+        val s = ssm.queryStatsForPackage(StorageManager.UUID_DEFAULT, pkg, Process.myUserHandle())
+        cache = formatBytes(s.cacheBytes)
+        total = formatBytes(s.appBytes + s.dataBytes + s.cacheBytes)
+    } catch (e: Exception) {
+        // Keep N/A values; some phones restrict storage stats.
+    }
+    return TikTokInfo(true, version, true, screenTime, cache, total)
+}
+
+private fun deviceExtraLine(context: Context): String {
+    val refresh = try {
+        val wm = context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
+        @Suppress("DEPRECATION")
+        String.format(Locale.US, "%.0f Hz", wm.defaultDisplay.refreshRate)
+    } catch (e: Exception) {
+        "N/A Hz"
+    }
+    val cores = Runtime.getRuntime().availableProcessors()
+    val uptimeHours = SystemClock.elapsedRealtime() / 3600000
+    return "Display $refresh  •  $cores CPU cores  •  Uptime ${uptimeHours}h"
+}
+
+private fun openSettings(context: Context, action: String, onNotice: (String) -> Unit) {
+    try {
+        context.startActivity(Intent(action))
+    } catch (e: Exception) {
+        onNotice("Could not open that settings page on this phone.")
+    }
 }

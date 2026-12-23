@@ -1,11 +1,11 @@
-# TikTok Turbo — Redmi A3x (Phase 2)
+# TikTok Turbo — Redmi A3x (Phase 3)
 
 Halki si non-root Android app, Gaming Neon dashboard ke sath. PC ya Android
 Studio ke baghair, sirf mobile Chrome aur GitHub Actions se APK build karne
 ke liye tayyar ki gayi hai. Phase 1 ke upar hi banayi gayi hai, project
 dobara nahi banaya gaya.
 
-## Phase 2 mein kya hai
+## Phase 3 mein kya hai
 
 - Compose dashboard, dark Gaming Neon design (black + neon cyan + dark navy)
 - Real-time monitoring har 2 second baad: RAM, storage, battery level aur
@@ -23,12 +23,12 @@ dobara nahi banaya gaya.
 - GitHub Actions workflow: `.github/workflows/android-build.yml`
   (repo mein `android-build-v2.yml` naam se bhi chal raha hai)
 
-Phase 2 ki tafseel aur testing instructions `PHASE_2_CHANGES.md` mein hain.
+Phase 3 ki tafseel aur testing instructions `PHASE_3_CHANGES.md` mein hain. Phase 3 mein TikTok cache/screen-time check (Usage Access se), RAM history graph, display refresh rate / CPU cores / uptime aur Battery, Storage, Wi-Fi quick settings shortcuts add hue hain.
 
 ## Mobile se upload aur build
 
 Pura tareeqa Roman Urdu mein `GITHUB_MOBILE_BUILD_GUIDE.md` mein hai.
-Short mein: complete Phase 2 ZIP repo root mein upload karo. Workflow ZIP
+Short mein: complete Phase 3 ZIP repo root mein upload karo. Workflow ZIP
 extract karke source files repo root par arrange aur commit kar dega, phir
 debug APK build karke artifact mein de dega.
 
@@ -47,10 +47,10 @@ debug APK build karke artifact mein de dega.
 ## App ki pehchan
 
 - Application ID: `com.turbotiktok.redmia3x`
-- Version: `2.0-phase2` (versionCode 2)
+- Version: `3.0-phase3` (versionCode 3)
 - Min SDK: 26, Compile/Target SDK: 35
-- Permission: sirf `ACCESS_NETWORK_STATE`
+- Permission: `ACCESS_NETWORK_STATE`, aur TikTok cache/screen-time ke liye optional Usage Access (`PACKAGE_USAGE_STATS`, user khud Settings se allow karta hai)
 - Root, accessibility service, boot receiver, process killing aur cache
   deletion bilkul nahi hai.
 
-**Phase 3 user ki ijazat ke baghair start nahi hoga.**
+Phase 3 user ki ijazat se banaya gaya hai.

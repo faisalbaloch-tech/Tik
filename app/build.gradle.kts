@@ -12,8 +12,8 @@ android {
         applicationId = "com.turbotiktok.redmia3x"
         minSdk = 26
         targetSdk = 35
-        versionCode = 2
-        versionName = "2.0-phase2"
+        versionCode = 3
+        versionName = "3.0-phase3"
     }
     buildFeatures { compose = true }
     compileOptions {
