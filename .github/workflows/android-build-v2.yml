@@ -38,6 +38,7 @@ jobs:
             test -f _extracted/settings.gradle.kts
             test -f _extracted/app/build.gradle.kts
             test -f _extracted/.github/workflows/android-build.yml
+            rm -rf _extracted/.github
             cp -r _extracted/. ./
             rm -rf _extracted "$ZIP_FILE"
             echo "ZIP extract ho gaya. Source files repo root par arrange ho gayi hain."
